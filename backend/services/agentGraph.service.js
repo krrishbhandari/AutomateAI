@@ -9,6 +9,7 @@ import {
 
 import { ToolNode } from "@langchain/langgraph/prebuilt";
 import { ChatGroq } from "@langchain/groq";
+import { TavilySearch } from "@langchain/tavily";
 import { DynamicStructuredTool } from "@langchain/core/tools";
 import { AIMessage, SystemMessage, ToolMessage } from "@langchain/core/messages";
 import * as z from "zod/v4";
@@ -627,6 +628,60 @@ Requirements:
   }
 
   // --------------------------------------------------
+  // WEB SEARCH TOOL (TAVILY)
+  // --------------------------------------------------
+
+  if (process.env.TAVILY_API_KEY) {
+    securedTools.push(
+      new DynamicStructuredTool({
+        name: "web_search",
+
+        description: `
+Search the live web for real-time information, current news, recent events, facts, prices, or up-to-date topics.
+
+Use topic="news" when the user asks for today's news, latest headlines, or breaking updates.
+Return only facts supported by the search results, and include source URLs when helpful.
+`,
+
+        schema: z.object({
+          query: z
+            .string()
+            .trim()
+            .min(1)
+            .max(400)
+            .describe("Clear web search query"),
+
+          topic: z
+            .enum(["general", "news"])
+            .default("general")
+            .describe("Use 'news' for current news/headlines, 'general' otherwise"),
+
+          maxResults: z
+            .number()
+            .int()
+            .min(1)
+            .max(10)
+            .default(5)
+            .describe("Maximum number of search results to return"),
+        }),
+
+        func: async ({ query, topic, maxResults }) => {
+          const tavily = new TavilySearch({
+            tavilyApiKey: process.env.TAVILY_API_KEY,
+            maxResults,
+            topic,
+          });
+
+          const results = await tavily.invoke({ query });
+          return typeof results === "string"
+            ? results
+            : JSON.stringify(results);
+        },
+      })
+    );
+  }
+
+  // --------------------------------------------------
   // DEBUG: TOOLS PASSED TO LLM
   // --------------------------------------------------
 
@@ -736,6 +791,12 @@ IMAGE ANALYSIS RULES:
 6. Keep image analysis and Instagram publishing as separate actions.
 7. If image analysis fails, explain the failure honestly.
 8. Never claim to have viewed an image if analysis failed.
+
+WEB SEARCH RULES:
+1. Use web_search when the user asks for today's news, latest headlines,
+   real-time facts, recent events, or information after your training cutoff.
+2. Use topic="news" for news/headline queries.
+3. Summarize only what the search results return; never invent headlines or URLs.
 
 GENERAL RULES:
 - Be concise and helpful.
