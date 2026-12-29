@@ -7,12 +7,17 @@ const __dirname = path.dirname(__filename);
 
 const serverPath = path.join(__dirname, "server.js");
 
+const childEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([, value]) => typeof value === "string")
+);
+
 const mcpAdapter = new MCPAdapter({
   servers: {
     automate: {
       transport: "stdio",
       command: process.execPath,
       args: [serverPath],
+      env: childEnv,
     },
   },
 });
